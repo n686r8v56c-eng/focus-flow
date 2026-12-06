@@ -69,6 +69,30 @@ function mergeInbox(base, local, remote, path) {
   }
   return [...result.values()];
 }
+// From C records predate ID-based collections. Merge by date, preserving
+// both complete report versions on same-day conflicts rather than blocking
+// the backup or silently choosing one device's text.
+export function mergeFromCReports(base, local, remote) {
+  const group = rows => {
+    const byDate = new Map();
+    for (const row of rows || []) {
+      if (!object(row) || typeof row.date !== "string" || !row.date)
+        throw new Error("From C 기록 날짜 형식을 확인해 줘. 원본은 유지했어.");
+      const entries = byDate.get(row.date) || [];
+      if (!entries.some(item=>equal(item,row))) entries.push(row);
+      byDate.set(row.date,entries);
+    }
+    return byDate;
+  };
+  const b=group(base), l=group(local), r=group(remote);
+  return [...new Set([...r.keys(),...l.keys(),...b.keys()])].sort().flatMap(date=>{
+    const before=b.get(date)||[], left=l.get(date)||[], right=r.get(date)||[];
+    if(equal(left,before))return right;
+    if(equal(right,before)||equal(left,right))return left;
+    // Server version first; additional conflicting versions stay visible.
+    return [...right,...left.filter(row=>!right.some(item=>equal(item,row)))];
+  });
+}
 export function mergeState(base, local, remote, path = "data") {
   if (path === "data.timeLog" && object(local) && object(remote)) return mergeTimeLog(base, local, remote, path);
   if (path.startsWith("data.timeLog.entries.") && object(local) && object(remote)) {
@@ -78,6 +102,8 @@ export function mergeState(base, local, remote, path = "data") {
   }
   if (equal(local, base)) return remote;
   if (equal(remote, base) || equal(local, remote)) return local;
+  if (path === "data.fromCReports" && [base,local,remote].every(v=>v===undefined||Array.isArray(v)))
+    return mergeFromCReports(base,local,remote);
   if ((path === "data.inboxItems" || path === "data.opportunityItems" || path === "data.trendIssues") && (local === undefined || Array.isArray(local)) && (remote === undefined || Array.isArray(remote)))
     return mergeInbox(base,local,remote,path);
   if (
