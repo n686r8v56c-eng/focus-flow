@@ -1895,7 +1895,8 @@ export function App({
             {backupMenuOpen&&<div className="focus-backup-popover" role="group" aria-label="백업 관리">
               <strong>{backupInfo?.status==="saved"?"백업 완료":backupInfo?.status==="failed"?"백업 실패":backupInfo?.status==="backing-up"?"백업 중":"백업 대기"}</strong>
               <small>{backupInfo?.lastBackup?"마지막 백업: "+new Date(backupInfo.lastBackup).toLocaleString("ko-KR"):"아직 백업 기록 없음"}</small>
-              <button type="button" disabled={backupInfo?.status==="backing-up"} onClick={()=>{backupNow?.();setBackupMenuOpen(false)}}>지금 백업</button>
+              {backupInfo?.error&&<small role="alert" style={{color:"#b42318",overflowWrap:"anywhere"}}>{backupInfo.error}</small>}
+              <button type="button" disabled={backupInfo?.status==="backing-up"} onClick={()=>backupNow?.()}>{backupInfo?.status==="backing-up"?"서버 확인 중…":"지금 백업"}</button>
             </div>}
           </div>
           <button type="button" className="header-timer" aria-label="로그아웃" title="로그아웃" onClick={onLogout}><LogOut size={18}/></button>

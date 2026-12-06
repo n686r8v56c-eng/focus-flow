@@ -34,7 +34,7 @@ export function backupRoute(client, userId, options = {}) {
     for (const key of keys(userId)) { const raw = storage.getItem(key); if (raw !== null) { validateRouteRecord(key, JSON.parse(raw)); records[key] = raw; } }
     if (!Object.keys(records).length) return {status:'empty'};
     const sourceStamp = await hashJSON({records, imageRevision:storage.getItem('route-image-revision')});
-    if (state.day === day) return {status:state.sourceStamp === sourceStamp?'saved':'waiting', at:state.at};
+    if (!options.manual && state.day === day) return {status:state.sourceStamp === sourceStamp?'saved':'waiting', at:state.at};
     const bucket = client.storage.from(ROUTE_BUCKET), images = [];
     // Missing optional checklist photos are normal; missing referenced gallery files are not.
     const required = new Set();
@@ -46,7 +46,10 @@ export function backupRoute(client, userId, options = {}) {
       images.push({id, path, sha256, size:blob.size, type:blob.type});
     }
     const fingerprint = await hashJSON({records, images});
-    if (state.fingerprint === fingerprint) return {status:'saved', at:state.at};
+    if (!options.manual && state.fingerprint === fingerprint) {
+      storage.setItem(stateKey, JSON.stringify({...state,day,sourceStamp}));
+      return {status:'saved', at:state.at};
+    }
     const {data:remote, error:readError} = await client.from('route_backups').select('snapshot,updated_at').eq('user_id', userId).maybeSingle();
     if (readError) throw readError;
     // Never silently overwrite another device's backup, including the first run here.

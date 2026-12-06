@@ -82,3 +82,18 @@ test('corrupt restore leaves existing local records untouched',async()=>{
  await assert.rejects(restoreRoute(cloud.client,id),/検証|검증/);
  assert.equal(localStorage.getItem('focus-route-flow-v1:'+id),null);
 });
+
+test('manual ROUTE backup bypasses same-day limit and preserves original',async()=>{
+ const id='manual',s=fixture(id),cloud=mockCloud();
+ let blob=new Blob(['original']);
+ const options={storage:s,readImage:async()=>blob,day:'day1'};
+ await backupRoute(cloud.client,id,options);
+ blob=new Blob(['changed']);
+ s.setItem('route-image-revision','new');
+ assert.equal((await backupRoute(cloud.client,id,options)).status,'waiting');
+ assert.equal((await backupRoute(cloud.client,id,{...options,manual:true})).status,'saved');
+ assert.equal(cloud.uploads,2);
+ assert.equal(cloud.writes,2);
+ assert.equal(cloud.row.snapshot.images[0].sha256,await hashBlob(blob));
+ assert.equal((await backupRoute(cloud.client,id,options)).status,'saved');
+});

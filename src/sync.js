@@ -194,6 +194,27 @@ async function diskWrite(key, value) {
     });
   } finally { db.close(); }
 }
+// A manual backup checks the real server even with no pending edits.
+export async function saveVerifiedSnapshot(client, userId, base, local) {
+  const fetchRemote = async () => {
+    const {data:row,error} = await client.from("focus_flow_states").select("data,updated_at").eq("user_id",userId).maybeSingle();
+    if(error)throw error;
+    return row;
+  };
+  const row=await fetchRemote();
+  const remote=row?normalizeState(row.data):null;
+  const merged=row?mergeState(base||remote,local,remote):local;
+  if(row && equal(merged,remote))return remote;
+  let result;
+  if(row) result=await client.from("focus_flow_states").update({data:merged,updated_at:new Date(Math.max(Date.now(),Date.parse(row.updated_at)+1)).toISOString()}).eq("user_id",userId).eq("updated_at",row.updated_at).select("updated_at");
+  else result=await client.from("focus_flow_states").insert({user_id:userId,data:merged,updated_at:new Date().toISOString()}).select("updated_at");
+  if(result.error)throw result.error;
+  if(!result.data?.length)throw new Error("서버 데이터가 변경됐어. 다시 백업해 줘.");
+  const checked=await fetchRemote();
+  if(!checked || !equal(normalizeState(checked.data),normalizeState(merged)))throw new Error("서버에 저장된 기록의 검증에 실패했어. 다시 백업해 줘.");
+  return normalizeState(checked.data);
+}
+
 const dayStamp = () => new Date().toLocaleDateString("en-CA");
 export function useSyncedState(client, userId, initial) {
   const [data, setData] = useState(null);
@@ -222,36 +243,34 @@ export function useSyncedState(client, userId, initial) {
       return row;
     };
     ctx.backup = async (manual=false) => {
-      if (!ctx.active || ctx.busy || !ctx.local || !ctx.dirty || (!manual && ctx.backupDay===dayStamp())) return;
+      if (!ctx.active || ctx.busy || !ctx.local || (!manual && (!ctx.dirty || ctx.backupDay===dayStamp()))) return;
       ctx.busy=true;
       setBackupInfo({status:"backing-up",lastBackup:ctx.lastBackup});
       try {
-        await ctx.write;
-        const localAtStart=ctx.local;
-        const row=await fetchRemote();
-        const remote=row?normalizeState(row.data):structuredClone(initial);
-        const merged=mergeState(ctx.base||remote,localAtStart,remote);
-        let result;
-        if(row) result=await client.from("focus_flow_states").update({data:merged,updated_at:new Date(Math.max(Date.now(),Date.parse(row.updated_at)+1)).toISOString()}).eq("user_id",userId).eq("updated_at",row.updated_at).select("updated_at");
-        else result=await client.from("focus_flow_states").insert({user_id:userId,data:merged,updated_at:new Date().toISOString()}).select("updated_at");
-        if(result.error)throw result.error;
-        if(!result.data?.length)throw new Error("서버 데이터가 변경됐어. 다음 백업에서 다시 확인할게.");
-        ctx.base=merged;
-        ctx.local=mergeState(localAtStart,ctx.local,merged);
-        ctx.dirty=!equal(ctx.local,merged);
-        ctx.lastBackup=new Date().toISOString();
-        ctx.backupDay=dayStamp();
-        await persist();
-        if(ctx.active){setData(ctx.local);setError("");setBackupInfo({status:ctx.dirty?"pending":"saved",lastBackup:ctx.lastBackup});}
+        for(let attempt=0;attempt<3;attempt++){
+          await ctx.write;
+          const localAtStart=ctx.local;
+          const merged=await saveVerifiedSnapshot(client,userId,ctx.base,localAtStart);
+          const next=mergeState(localAtStart,ctx.local,merged);
+          ctx.base=merged;
+          ctx.local=next;
+          ctx.dirty=!equal(ctx.local,merged);
+          ctx.lastBackup=new Date().toISOString();
+          ctx.backupDay=dayStamp();
+          await persist();
+          if(ctx.active)setData(ctx.local);
+          if(!ctx.dirty)break;
+        }
+        if(ctx.active){setError("");setBackupInfo({status:ctx.dirty?"pending":"saved",lastBackup:ctx.lastBackup,...(ctx.dirty?{error:"백업 중 새 변경이 생겼어. 다시 백업해 줘."}:{})});}
       }catch(e){
-        if(ctx.active){setError("백업 실패 (로컬 데이터 유지): "+e.message);setBackupInfo({status:"failed",lastBackup:ctx.lastBackup});}
+        if(ctx.active){const message=e?.message||String(e);setError("백업 실패 (로컬 데이터 유지): "+message);setBackupInfo({status:"failed",lastBackup:ctx.lastBackup,error:message});}
       }finally{ctx.busy=false;}
     };
     ctx.change=(fn)=>{
       const next=typeof fn==="function"?fn(ctx.local):fn;
       if(equal(next,ctx.local))return;
       ctx.local=next;ctx.dirty=true;
-      setData(next);setBackupInfo({status:"pending",lastBackup:ctx.lastBackup});
+      setData(next);setBackupInfo({status:ctx.busy?"backing-up":"pending",lastBackup:ctx.lastBackup});
       void persist().catch(()=>{});
     };
     (async()=>{
@@ -312,6 +331,6 @@ export function useSyncedState(client, userId, initial) {
   },[client,userId,initial]);
   const change=useCallback(fn=>context.current?.change?.(fn),[]);
   const backupNow=useCallback(()=>context.current?.backup?.(true),[]);
-  const canLogout=useCallback(async()=>{const ctx=context.current;if(!ctx)return true;try{await ctx.write;}catch{return false;}return !ctx.dirty;},[]);
+  const canLogout=useCallback(async()=>{const ctx=context.current;if(!ctx)return true;try{await ctx.write;}catch{return false;}return !ctx.dirty && !ctx.busy;},[]);
   return {data,change,loading,error,canLogout,backupNow,backupInfo};
 }
