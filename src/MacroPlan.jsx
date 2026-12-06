@@ -253,7 +253,7 @@ export function MacroPlan({data,onDataChange}){
     <label style={{display:"flex",alignItems:"center",gap:6,minWidth:0,color:"#987bb5",fontSize:10,fontWeight:800,whiteSpace:"nowrap"}}>
      대분류
      <div style={{position:"relative",flex:1,minWidth:0}}>
-      <select aria-label="대분류" value={groupId} onChange={e=>selectGroup(e.target.value)} style={{display:"block",width:"100%",height:39,minWidth:0,border:0,background:"#f5f0f9",borderRadius:12,padding:"7px 30px",color:"#654785",fontSize:16,fontWeight:800,textAlign:"center",textAlignLast:"center",appearance:"none",WebkitAppearance:"none"}}>
+      <select aria-label="대분류" value={groupId} onChange={e=>selectGroup(e.target.value)} style={{display:"block",width:"100%",height:39,minWidth:0,border:0,background:"#f5f0f9",borderRadius:12,padding:"7px 30px",color:"#654785",fontSize:16,fontWeight:800,textAlign:"center",textAlignLast:"center",lineHeight:"25px",appearance:"none",WebkitAppearance:"none"}}>
        {macroGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
       <ChevronDown size={18} aria-hidden="true" style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",color:"#654785",pointerEvents:"none"}}/>
@@ -262,8 +262,8 @@ export function MacroPlan({data,onDataChange}){
     <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0}}>
      <span style={{color:"#987bb5",fontSize:10,fontWeight:800,whiteSpace:"nowrap"}}>소분류</span>
      <div className="macro-board-switch" style={{width:"auto",flex:1}} ref={boardMenuRef}>
-    <button type="button" className="macro-board-switch-trigger" aria-expanded={boardsOpen} aria-label="소분류 선택 및 관리" onClick={()=>{setBoardsOpen(v=>!v);setBoardEditing(null);setBoardError("")}}>
-     <span>{activeBoard.name}</span><ChevronDown size={18}/>
+    <button type="button" className="macro-board-switch-trigger" style={{position:"relative",display:"block",width:"100%",height:39,minWidth:0,border:0,background:"#f5f0f9",borderRadius:12,padding:"7px 30px",color:"#654785",fontSize:16,fontWeight:800,textAlign:"center",lineHeight:"25px"}} aria-expanded={boardsOpen} aria-label="소분류 선택 및 관리" onClick={()=>{setBoardsOpen(v=>!v);setBoardEditing(null);setBoardError("")}}>
+     <span style={{display:"block",width:"100%",textAlign:"center",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{activeBoard.name}</span><ChevronDown size={18} aria-hidden="true" style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",color:"#654785",pointerEvents:"none"}}/>
     </button>
     {boardsOpen&&<div className="macro-board-menu">
       {visibleBoards.map(b=><div key={b.id} className="macro-board-menu-row">
