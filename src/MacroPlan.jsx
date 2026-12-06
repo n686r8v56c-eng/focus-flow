@@ -27,7 +27,8 @@ const colorText=hex=>{
 const pad=n=>String(n).padStart(2,"0");
 const dateString=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const monday=d=>{const result=new Date(d);result.setHours(12,0,0,0);result.setDate(result.getDate()-(result.getDay()+6)%7);return result;};
-const weekDates=(year,anchor)=>{const base=monday(new Date(year,anchor.getMonth(),anchor.getDate(),12));return Array.from({length:52},(_,i)=>{const d=new Date(base);d.setDate(base.getDate()+i*7);return d;});};
+const MACRO_START="2026-12-01";
+const weekDates=(anchor)=>Array.from({length:52},(_,i)=>{const d=new Date(anchor);d.setDate(anchor.getDate()+i*7);return d;});
 const short=d=>`${d.getMonth()+1}/${d.getDate()}`;
 const uid=()=>Math.random().toString(36).slice(2,11);
 const macroGroups=[{id:"body",name:"몸"},{id:"face",name:"얼굴"},{id:"income",name:"돈벌이"},{id:"atm",name:"ATM멘"}];
@@ -42,7 +43,7 @@ const inferMacroGroup=name=>{
 };
 
 export function MacroPlan({data,onDataChange}){
- const [year,setYear]=useState(()=>new Date().getFullYear());
+ const year=Number(MACRO_START.slice(0,4));
  const [groupId,setGroupId]=useState("body");
  const [requestedBoardId,setBoardId]=useState(null);
  const [boardsOpen,setBoardsOpen]=useState(false);
@@ -107,12 +108,11 @@ export function MacroPlan({data,onDataChange}){
   document.addEventListener("pointerdown",outside);
   return()=>document.removeEventListener("pointerdown",outside);
  },[boardsOpen]);
- // Keep the 52-week board anchored to its initial start week, not Jan 1.
- // For the current plan the first row starts November 9, 2026.
- const anchorDate=macro.anchorWeek?new Date(macro.anchorWeek+"T12:00:00"):monday(new Date());
- const weeks=weekDates(year,anchorDate);
- const currentMonday=monday(new Date());
- const currentIndex=weeks.findIndex(d=>dateString(d)===dateString(currentMonday));
+ // Start exactly on December 1; do not snap to Monday or roll forward on January 1.
+ const anchorDate=new Date(MACRO_START+"T12:00:00");
+ const weeks=weekDates(anchorDate);
+ const today=dateString(new Date());
+ const currentIndex=weeks.findIndex(d=>{const end=new Date(d);end.setDate(end.getDate()+7);return dateString(d)<=today&&today<dateString(end);});
  const chosen=categories.find(c=>c.id===selected);
  const allocationSummary=categories.map(category=>({
   ...category,
@@ -175,7 +175,7 @@ export function MacroPlan({data,onDataChange}){
   setNoteCell(null);
  };
  const update=fn=>onDataChange(old=>{
-  const m={...old.macroPlan,anchorWeek:old.macroPlan?.anchorWeek||dateString(anchorDate)};
+  const m={...old.macroPlan,anchorWeek:MACRO_START};
   if(boardId==="default")return {...old,macroPlan:fn(m)};
   const item=m.boardData?.[boardId]||{categories:[],assignments:{}};
   const view={...m,categories:item.categories||[],assignments:{[year]:item.assignments||{}},notes:{[year]:item.notes||{}}};
