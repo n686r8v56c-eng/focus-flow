@@ -106,7 +106,7 @@ export function DailyPlan({data,onDataChange}){
  const clearCell=i=>update(m=>{
   const all={...(m.assignments||{})};
   const next={...(all[day]||{})};
-  delete next[i];delete next[i+1];
+  delete next[i];
   all[day]=next;
   return {...m,assignments:all};
  });
@@ -178,8 +178,7 @@ export function DailyPlan({data,onDataChange}){
   update(m=>{
    const all={...(m.assignments||{})};
    const next={...(all[day]||{})};
-   if(!target||(next[i]===target&&next[i+1]===target)){delete next[i];delete next[i+1];}
-   else {next[i]=target;next[i+1]=target;}
+   if(!target||next[i]===target)delete next[i];else next[i]=target;
    all[day]=next;
    return {...m,assignments:all};
   });
@@ -188,24 +187,18 @@ export function DailyPlan({data,onDataChange}){
   <style>{`
    .daily-board .daily-period-grid{gap:10px}
    .daily-board .daily-period-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:5px;border:0;border-radius:10px;background:#eee7f6;color:#654785;padding:9px 10px;font:inherit;font-size:13px;font-weight:800;text-align:left;cursor:pointer}
-   .daily-board .daily-period-toggle small{display:block;margin-top:2px;font-size:10px;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
+   .daily-board .daily-period-toggle>span:first-child{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
+   .daily-board .daily-period-toggle small{display:inline;font-size:10px;font-weight:600;opacity:.8;font-variant-numeric:tabular-nums}
+   .daily-board .daily-period-chevron{flex:none}
    .daily-board .daily-period-chevron{font-size:19px;line-height:1}
    .daily-board .daily-period-rows{display:flex;flex-direction:column;gap:var(--macro-gap,5px);margin-top:6px}
-   .daily-board .daily-half-hour-row{grid-template-columns:repeat(2,minmax(0,1fr))}
-   .daily-board .daily-half-hour-tile{height:74px;min-height:74px;max-height:74px;border-radius:10px;overflow:hidden;gap:5px}
-   .daily-board .daily-half-hour-label{font-size:10px;line-height:1.1;font-weight:700;opacity:.78;font-variant-numeric:tabular-nums;white-space:nowrap}
-   .daily-board .daily-half-hour-tile .macro-week-name{font-size:13px}
-   .daily-board .daily-half-hour-tile .macro-week-placeholder{font-size:22px}
-   .daily-board .daily-half-hour-mixed{padding:0}
-   .daily-board .daily-half-hour-split{display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%;overflow:hidden}
-   .daily-board .daily-half-hour-segment{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:3px 1px;overflow:hidden}
-   .daily-board .daily-half-hour-segment small{font-size:9px;opacity:.8;font-variant-numeric:tabular-nums}
-   .daily-board .daily-half-hour-segment .macro-week-name{font-size:11px}
-   .daily-board .daily-note-slot-switch{display:flex;gap:6px}
-   .daily-board .daily-note-slot-switch button{flex:1;border:1px solid #e4d8ee;background:#fbf8ff;border-radius:8px;padding:8px;color:#6c5485;font:inherit;font-size:12px}
-   .daily-board .daily-note-slot-switch button[aria-pressed=true]{background:#e9dcf5;border-color:#9570c7;font-weight:750}
-   @media(max-width:390px){.daily-board .daily-half-hour-tile{height:70px;min-height:70px;max-height:70px}.daily-board .daily-half-hour-label{font-size:9px}}
-   @media(min-width:700px){.daily-board .daily-half-hour-tile{height:100px;min-height:100px;max-height:100px}.daily-board .daily-half-hour-label{font-size:12px}}
+   .daily-board .daily-quarter-hour-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+   .daily-board .daily-quarter-hour-tile{height:74px;min-height:74px;max-height:74px;border-radius:10px;overflow:hidden;gap:5px}
+   .daily-board .daily-quarter-hour-label{font-size:10px;line-height:1.1;font-weight:700;opacity:.78;font-variant-numeric:tabular-nums;white-space:nowrap}
+   .daily-board .daily-quarter-hour-tile .macro-week-name{font-size:13px}
+   .daily-board .daily-quarter-hour-tile .macro-week-placeholder{font-size:22px}
+   @media(max-width:390px){.daily-board .daily-quarter-hour-tile{height:70px;min-height:70px;max-height:70px}.daily-board .daily-quarter-hour-label{font-size:9px}}
+   @media(min-width:700px){.daily-board .daily-quarter-hour-tile{height:100px;min-height:100px;max-height:100px}.daily-board .daily-quarter-hour-label{font-size:12px}}
   `}</style>
   <div className="macro-board-header">
    <div className="macro-board-heading"><span>DAILY PLAN</span><h2>17 Hours</h2></div>
@@ -224,32 +217,29 @@ export function DailyPlan({data,onDataChange}){
       {expanded[period.id]&&<div className="daily-period-rows">
        {slotHours.slice(period.start,period.end).map((hour,offset)=>{
         const row=period.start+offset;
-        return <div className="macro-week-row daily-half-hour-row" key={hour}>
-         <span className="macro-row-date">{hour}</span>
-         {[0,1].map(col=>{
-          const i=row*4+col*2;
-          const a=categories.find(c=>c.id===assignments[i]);
-          const b=categories.find(c=>c.id===assignments[i+1]);
-          const mixed=a?.id!==b?.id;
-          const assigned=a||b;
-          const swatch=assigned?swatchOf(assigned.family,assigned.shade):null;
-          const label=slotTime(i)+"–"+slotTime(i+2);
-          return <button type="button" key={i} onClick={()=>clickCell(i)}
-           onPointerDown={e=>startCellHold(e,notes[i+1]&&!notes[i]?i+1:i)}
-           onPointerUp={cancelCellHold} onPointerLeave={cancelCellHold} onPointerCancel={cancelCellHold}
-           onContextMenu={e=>e.preventDefault()}
-           aria-label={label+" "+(mixed?[a?.name||"미배정",b?.name||"미배정"].join(" / "):assigned?.name||"미배정")}
-           aria-pressed={Boolean(assigned)}
-           className={`macro-week-tile daily-half-hour-tile ${assigned?"is-assigned":""} ${mixed?"daily-half-hour-mixed":""}`}
-           style={assigned&&!mixed?{backgroundColor:swatch,color:colorText(swatch)}:undefined}>
-           {mixed?<span className="daily-half-hour-split">{[a,b].map((c,j)=>{
-            const color=c?swatchOf(c.family,c.shade):null;
-            return <span key={j} className="daily-half-hour-segment" style={c?{backgroundColor:color,color:colorText(color)}:undefined}><small>{slotTime(i+j)}</small><span className="macro-week-name">{c?.name||"+"}</span></span>;
-           })}</span>:<><span className="daily-half-hour-label">{label}</span>{assigned?<span className="macro-week-name">{assigned.name}</span>:<span className="macro-week-placeholder">+</span>}</>}
-           {(notes[i]||notes[i+1])&&<span className="macro-cell-note-dot" aria-hidden="true" style={{backgroundColor:assigned&&!mixed&&Number(assigned.shade??0)>=3?"#FFFFFF":"#523083"}}/>}
-          </button>;
-         })}
-        </div>;
+        return <React.Fragment key={hour}>
+         {[0,1].map(half=><div className="macro-week-row daily-quarter-hour-row" key={half}>
+          <span className="macro-row-date">{slotTime(row*4+half*2)}</span>
+          {[0,1].map(col=>{
+           const i=row*4+half*2+col;
+           const assigned=categories.find(c=>c.id===assignments[i]);
+           const swatch=assigned?swatchOf(assigned.family,assigned.shade):null;
+           const label=slotTime(i)+"–"+slotTime(i+1);
+           return <button type="button" key={i} onClick={()=>clickCell(i)}
+            onPointerDown={e=>startCellHold(e,i)}
+            onPointerUp={cancelCellHold} onPointerLeave={cancelCellHold} onPointerCancel={cancelCellHold}
+            onContextMenu={e=>e.preventDefault()}
+            aria-label={label+" "+(assigned?.name||"미배정")}
+            aria-pressed={Boolean(assigned)}
+            className={`macro-week-tile daily-quarter-hour-tile ${assigned?"is-assigned":""}`}
+            style={assigned?{backgroundColor:swatch,color:colorText(swatch)}:undefined}>
+            <span className="daily-quarter-hour-label">{label}</span>
+            {assigned?<span className="macro-week-name">{assigned.name}</span>:<span className="macro-week-placeholder">+</span>}
+            {notes[i]&&<span className="macro-cell-note-dot" aria-hidden="true" style={{backgroundColor:assigned&&Number(assigned.shade??0)>=3?"#FFFFFF":"#523083"}}/>}
+           </button>;
+          })}
+         </div>)}
+        </React.Fragment>;
        })}
       </div>}
      </div>)}
@@ -295,11 +285,11 @@ export function DailyPlan({data,onDataChange}){
     </div>):<div className="daily-notes-empty">작성된 시간 메모가 없어</div>}
    </div>
   </details>
-  <div className="macro-board-footer"><span>{(allocatedCount/2).toLocaleString("ko-KR",{maximumFractionDigits:1})} / 34칸 배정</span><span>{erase?"지울 칸을 눌러줘":chosen?`${chosen.name} 선택 중 · 칸을 눌러 배정`:"오른쪽에서 항목을 선택해 줘"}</span></div>
+  <div className="macro-board-footer"><span>{allocatedCount} / 68칸 배정</span><span>{erase?"지울 칸을 눌러줘":chosen?`${chosen.name} 선택 중 · 칸을 눌러 배정`:"오른쪽에서 항목을 선택해 줘"}</span></div>
   {noteCell!==null&&<div className="macro-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setNoteCell(null)}}>
    <form className="macro-modal macro-cell-note-modal" onSubmit={saveCellNote} role="dialog" aria-modal="true" aria-label="칸 메모 편집">
     <div className="macro-modal-heading"><h3>시간 메모</h3><button type="button" aria-label="닫기" onClick={()=>setNoteCell(null)}><X size={21}/></button></div>
-    <div className="daily-note-slot-switch" aria-label="30분 안의 메모 시간">{[Math.floor(noteCell/2)*2,Math.floor(noteCell/2)*2+1].map(i=><button type="button" key={i} aria-pressed={noteCell===i} onClick={()=>{if(i!==noteCell&&(noteDraft.trim()===(notes[noteCell]||"").trim()||window.confirm("저장하지 않은 메모 변경을 버릴까?")))openCellNote(i);}}>{slotTime(i)}{notes[i]?" · 메모":""}</button>)}</div>
+    <div className="daily-quarter-hour-label">{slotTime(noteCell)}–{slotTime(noteCell+1)}</div>
     <textarea autoFocus rows={5} aria-label="상세 계획" placeholder="무엇을 할까?" value={noteDraft} onChange={e=>setNoteDraft(e.target.value)}/>
     <div className="macro-modal-actions">{notes[noteCell]&&<button type="button" className="macro-delete" onClick={deleteCellNote}><Trash2 size={16}/> 삭제</button>}<button type="button" className="macro-cancel" onClick={()=>setNoteCell(null)}>취소</button><button type="submit" className="macro-save">저장</button></div>
    </form>
