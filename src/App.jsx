@@ -30,7 +30,8 @@ import {
   LogOut,
   CalendarRange,
   House,
- , PawPrint } from "lucide-react";
+  PawPrint,
+} from "lucide-react";
 import "./style.css";
 import { InboxPanel, copyInboxText } from "./InboxPanel.jsx";
 import { youtubeId } from "./inbox-model.js";
