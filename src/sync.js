@@ -40,14 +40,14 @@ function mergeTimeLog(base, local, remote, path) {
 }
 // Preserve an edited version when a record was deleted or changed on another
 // device. The deterministic ID makes retrying pending saves idempotent.
-function inboxRecoveryCopy(item) {
+function inboxRecoveryCopy(item, path) {
   const canonical = value => object(value)
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
     : Array.isArray(value) ? value.map(canonical) : value;
   const text = JSON.stringify(canonical(item));
   let hash = 2166136261;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;
-  return {...item, id:`${item.id}~recovery-${hash.toString(16)}`, archived:true, recoveredFrom:item.id};
+  return {...item, id:`${item.id}~recovery-${hash.toString(16)}`, ...(path === "data.trendIssues" ? {} : {archived:true}), recoveredFrom:item.id};
 }
 function mergeInbox(base, local, remote, path) {
   const b = new Map((base || []).map(item => [item.id,item]));
@@ -63,7 +63,7 @@ function mergeInbox(base, local, remote, path) {
       // A true concurrent edit keeps the server record plus a recoverable local
       // version. Delete/edit conflicts keep only the recoverable edited version.
       if (right && left) result.set(right.id,right);
-      const copy=inboxRecoveryCopy(left || right);
+      const copy=inboxRecoveryCopy(left || right, path);
       if(!l.has(copy.id) && !r.has(copy.id)) result.set(copy.id,copy);
     }
   }
@@ -78,7 +78,7 @@ export function mergeState(base, local, remote, path = "data") {
   }
   if (equal(local, base)) return remote;
   if (equal(remote, base) || equal(local, remote)) return local;
-  if ((path === "data.inboxItems" || path === "data.opportunityItems") && (local === undefined || Array.isArray(local)) && (remote === undefined || Array.isArray(remote)))
+  if ((path === "data.inboxItems" || path === "data.opportunityItems" || path === "data.trendIssues") && (local === undefined || Array.isArray(local)) && (remote === undefined || Array.isArray(remote)))
     return mergeInbox(base,local,remote,path);
   if (
     Array.isArray(local) &&
@@ -117,7 +117,8 @@ export function normalizeState(value) {
     !value ||
     !Array.isArray(value.projects) ||
     !Array.isArray(value.tasks) ||
-    (value.sessions !== undefined && !Array.isArray(value.sessions))
+    (value.sessions !== undefined && !Array.isArray(value.sessions)) ||
+    (value.trendIssues !== undefined && (!Array.isArray(value.trendIssues) || value.trendIssues.some(item => !item || typeof item.id !== "string" || !item.id)))
   )
     throw new Error("저장된 데이터 형식을 확인해야 해. 덮어쓰지 않았어.");
   return {
@@ -125,6 +126,39 @@ export function normalizeState(value) {
     tasks: value.tasks.map((t) => ({ ...t, subtasks: t.subtasks || [] })),
     sessions: value.sessions || [],
   };
+}
+
+// Read the old account-specific TREND database without deleting or rewriting it.
+export async function readLegacyTrend(userId) {
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("focus-flow-trend-v1", 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("workspaces")) req.result.createObjectStore("workspaces");
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error("TREND 저장소가 다른 탭에서 열려 있어."));
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const req = db.transaction("workspaces", "readonly").objectStore("workspaces").get("entertainment:" + userId);
+      req.onsuccess = () => {
+        const rows = req.result;
+        if (rows === undefined) return resolve([]);
+        if (!Array.isArray(rows) || rows.some(row => !row || typeof row.id !== "string" || !row.id))
+          return reject(new Error("기존 TREND 기록 형식을 확인해 줘. 원본은 그대로 유지했어."));
+        resolve(rows);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } finally { db.close(); }
+}
+export function importLegacyTrend(state, legacy) {
+  if (!legacy.length) return state;
+  // Prefer the existing snapshot's record on an ID collision and retain a
+  // recoverable copy of a divergent legacy version. Never replace the array.
+  const issues = mergeState(undefined, legacy, state.trendIssues || [], "data.trendIssues");
+  return {...state, trendIssues:issues};
 }
 
 const DB_NAME = "focus-flow-local-v1";
@@ -168,14 +202,14 @@ export function useSyncedState(client, userId, initial) {
   const [backupInfo, setBackupInfo] = useState({status:"loading",lastBackup:null});
   const context = useRef(null);
   useEffect(() => {
-    const ctx = {active:true,userId,local:null,base:null,dirty:false,busy:false,lastBackup:null,backupDay:null,write:Promise.resolve()};
+    const ctx = {active:true,userId,local:null,base:null,dirty:false,busy:false,lastBackup:null,backupDay:null,trendMigrated:false,write:Promise.resolve()};
     context.current = ctx;
     setLoading(true);setData(null);setError("");
     if (!userId) {setLoading(false);return ()=>{ctx.active=false;};}
     const key = "state:"+userId;
     const legacyKey = "focus-flow-pending:"+userId;
     const persist = () => {
-      const snapshot = {local:ctx.local,base:ctx.base,dirty:ctx.dirty,lastBackup:ctx.lastBackup,backupDay:ctx.backupDay};
+      const snapshot = {local:ctx.local,base:ctx.base,dirty:ctx.dirty,lastBackup:ctx.lastBackup,backupDay:ctx.backupDay,trendMigrated:ctx.trendMigrated};
       ctx.write = ctx.write.catch(()=>{}).then(()=>diskWrite(key,snapshot)).catch(e=>{
         if(ctx.active)setError("기기 저장 실패: "+e.message);
         throw e;
@@ -229,7 +263,7 @@ export function useSyncedState(client, userId, initial) {
           ctx.dirty=Boolean(saved.dirty);
           ctx.lastBackup=saved.lastBackup||null;
           ctx.backupDay=saved.backupDay||null;
-          setData(ctx.local);
+          ctx.trendMigrated=Boolean(saved.trendMigrated);
         } else {
           // First migration: import the authoritative Supabase snapshot BEFORE enabling local writes.
           const row=await fetchRemote();
@@ -248,11 +282,23 @@ export function useSyncedState(client, userId, initial) {
           const verified=await diskRead(key);
           if(!verified||!equal(verified.local,local))throw new Error("IndexedDB 이전 검증 실패");
           if(pending)localStorage.removeItem(legacyKey);
-          setData(local);
+        }
+        let migrated=false;
+        if (!ctx.trendMigrated) {
+          const legacy=await readLegacyTrend(userId);
+          const next=importLegacyTrend(ctx.local,legacy);
+          migrated=!equal(next,ctx.local);
+          ctx.local=next;
+          ctx.dirty=ctx.dirty||migrated;
+          ctx.trendMigrated=true;
+          await persist();
+          const verified=await diskRead(key);
+          if(!verified?.trendMigrated || !equal(verified.local,ctx.local))throw new Error("TREND 이전 검증 실패. 기존 기록은 유지했어.");
         }
         if(ctx.active){
+          setData(ctx.local);
           setBackupInfo({status:ctx.dirty?"pending":"saved",lastBackup:ctx.lastBackup});
-          if(ctx.dirty && ctx.backupDay!==dayStamp())void ctx.backup();
+          if(ctx.dirty && (migrated || ctx.backupDay!==dayStamp()))void ctx.backup(migrated);
         }
       }catch(e){if(ctx.active)setError("데이터 이전/불러오기 실패 (서버 데이터 보존): "+e.message);}
       finally{if(ctx.active)setLoading(false);}
