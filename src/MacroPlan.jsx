@@ -30,10 +30,21 @@ const monday=d=>{const result=new Date(d);result.setHours(12,0,0,0);result.setDa
 const weekDates=(year,anchor)=>{const base=monday(new Date(year,anchor.getMonth(),anchor.getDate(),12));return Array.from({length:52},(_,i)=>{const d=new Date(base);d.setDate(base.getDate()+i*7);return d;});};
 const short=d=>`${d.getMonth()+1}/${d.getDate()}`;
 const uid=()=>Math.random().toString(36).slice(2,11);
+const macroGroups=[{id:"body",name:"몸"},{id:"face",name:"얼굴"},{id:"income",name:"돈벌이"},{id:"atm",name:"ATM멘"}];
+const isMemoryBoard=name=>/^(메모리\s*랩|memory\s*lab)$/i.test(String(name||"").trim());
+const inferMacroGroup=name=>{
+ const n=String(name||"").trim();
+ if(/body|몸|체중|운동|건강|다이어트/i.test(n))return "body";
+ if(/beauty|face|얼굴|미용|피부|메이크업/i.test(n))return "face";
+ if(/atm/i.test(n))return "atm";
+ if(/income|market|sourcing|돈벌이|사업|수익|소싱/i.test(n))return "income";
+ return null;
+};
 
 export function MacroPlan({data,onDataChange}){
  const [year,setYear]=useState(()=>new Date().getFullYear());
- const [boardId,setBoardId]=useState("default");
+ const [groupId,setGroupId]=useState("body");
+ const [requestedBoardId,setBoardId]=useState(null);
  const [boardsOpen,setBoardsOpen]=useState(false);
  const [boardEditing,setBoardEditing]=useState(null);
  const [boardDraft,setBoardDraft]=useState("");
@@ -77,11 +88,19 @@ export function MacroPlan({data,onDataChange}){
  };
  const macro=data.macroPlan||{};
  const boards=macro.boards||[];
+ const baseName=macro.baseBoardName||"메모리랩";
+ const storedBoards=[...(!isMemoryBoard(baseName)?[{id:"default",name:baseName,groupId:macro.baseBoardGroupId}]:[]),...boards.filter(b=>!isMemoryBoard(b.name))];
+ const effectiveGroup=b=>macroGroups.some(g=>g.id===b.groupId)?b.groupId:inferMacroGroup(b.name);
+ const groupBoards=storedBoards.filter(b=>effectiveGroup(b)===groupId);
+ const ungroupedBoards=storedBoards.filter(b=>!effectiveGroup(b));
+ const fallbackId="macro-group-"+groupId+"-base";
+ const showFallback=!groupBoards.length||Boolean(macro.boardData?.[fallbackId]);
+ const visibleBoards=[...groupBoards,...(showFallback&&!storedBoards.some(b=>b.id===fallbackId)?[{id:fallbackId,name:"기본",groupId,virtual:true}]:[]),...ungroupedBoards];
+ const activeBoard=visibleBoards.find(b=>b.id===requestedBoardId)||visibleBoards[0];
+ const boardId=activeBoard.id;
  const customBoard=macro.boardData?.[boardId];
  const categories=boardId==="default"?(macro.categories||[]):(customBoard?.categories||[]);
  const assignments=boardId==="default"?(macro.assignments?.[year]||{}):(customBoard?.assignments||{});
- const activeBoard=boards.find(b=>b.id===boardId);
- const baseName=macro.baseBoardName||"메모리랩";
  useEffect(()=>{
   if(!boardsOpen)return;
   const outside=e=>{if(boardMenuRef.current&&!boardMenuRef.current.contains(e.target))setBoardsOpen(false)};
@@ -167,15 +186,19 @@ export function MacroPlan({data,onDataChange}){
   e.preventDefault();
   const title=boardDraft.trim();
   if(!title){setBoardError("이름을 입력해 줘.");return;}
-  if((title.toLowerCase()===baseName.toLowerCase()&&boardEditing!=="default")||boards.some(b=>b.id!==boardEditing&&b.name.toLowerCase()===title.toLowerCase())){setBoardError("이미 같은 이름이 있어.");return;}
+  if(isMemoryBoard(title)){setBoardError("다른 이름을 입력해 줘.");return;}
+  if(visibleBoards.some(b=>b.id!==boardEditing&&b.name.toLowerCase()===title.toLowerCase())){setBoardError("이미 같은 이름이 있어.");return;}
   if(boardEditing==="default"){
-   onDataChange(old=>({...old,macroPlan:{...old.macroPlan,baseBoardName:title}}));
-  }else if(boardEditing){
-   onDataChange(old=>({...old,macroPlan:{...old.macroPlan,boards:(old.macroPlan?.boards||[]).map(b=>b.id===boardEditing?{...b,name:title}:b)}}));
+   onDataChange(old=>({...old,macroPlan:{...old.macroPlan,baseBoardName:title,baseBoardGroupId:groupId}}));
   }else{
-   const id=uid();
-   onDataChange(old=>({...old,macroPlan:{...old.macroPlan,boards:[...(old.macroPlan?.boards||[]),{id,name:title}],boardData:{...(old.macroPlan?.boardData||{}),[id]:{categories:[],assignments:{}}}}}));
-   setBoardId(id);setSelected(null);setErase(false);
+   const id=boardEditing||uid();
+   onDataChange(old=>{
+    const m=old.macroPlan||{},existing=m.boards||[];
+    const nextBoards=existing.some(b=>b.id===id)?existing.map(b=>b.id===id?{...b,name:title,groupId}:b):[...existing,{id,name:title,groupId}];
+    return {...old,macroPlan:{...m,boards:nextBoards,boardData:{...(m.boardData||{}),[id]:m.boardData?.[id]||{categories:[],assignments:{}}}}};
+   });
+   if(!boardEditing){setSelected(null);setErase(false);}
+   setBoardId(id);
   }
   setBoardEditing(null);setBoardDraft("");setBoardError("");setBoardsOpen(false);
  };
@@ -187,9 +210,10 @@ export function MacroPlan({data,onDataChange}){
    delete next[id];
    return {...old,macroPlan:{...m,boards:(m.boards||[]).filter(b=>b.id!==id),boardData:next}};
   });
-  if(boardId===id){setBoardId("default");setSelected(null);setErase(false)}
+  if(boardId===id){setBoardId(null);setSelected(null);setErase(false)}
  };
  const selectBoard=id=>{setBoardId(id);setSelected(null);setErase(false);setBoardsOpen(false);setBoardEditing(null)};
+ const selectGroup=id=>{setGroupId(id);setBoardId(null);setSelected(null);setErase(false);setBoardsOpen(false);setBoardEditing(null);setBoardError("")};
 
  const openNew=()=>{setEditing(null);setDraft("");setFamily(PALETTES[categories.length%PALETTES.length].name);setShade(0);setError("");setModal(true);};
  const openEdit=c=>{setEditing(c.id);setDraft(c.name);setShade(c.shade??0);setFamily(c.family||"보라");setError("");setModal(true);};
@@ -225,27 +249,34 @@ export function MacroPlan({data,onDataChange}){
  return <section className="macro-board" aria-label="매크로 52주 계획">
   <div className="macro-board-header">
    <div className="macro-board-heading"><span>MACRO PLAN</span><h2>52 Weeks</h2></div>
-   <div className="macro-board-switch" ref={boardMenuRef}>
-    <button type="button" className="macro-board-switch-trigger" aria-expanded={boardsOpen} aria-label="매크로 계획 선택 및 관리" onClick={()=>{setBoardsOpen(v=>!v);setBoardEditing(null);setBoardError("")}}>
-     <span>{activeBoard?.name||baseName}</span><ChevronDown size={18}/>
+   <div className="macro-group-selectors" style={{display:"grid",gap:6,width:"min(52%,240px)",minWidth:0}}>
+    <label style={{display:"flex",alignItems:"center",gap:6,minWidth:0,color:"#987bb5",fontSize:10,fontWeight:800,whiteSpace:"nowrap"}}>
+     대분류
+     <select aria-label="대분류" value={groupId} onChange={e=>selectGroup(e.target.value)} style={{width:"100%",minWidth:0,flex:1,border:0,background:"#f5f0f9",borderRadius:10,padding:"8px 7px",color:"#654785",fontSize:14,fontWeight:800}}>
+      {macroGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
+     </select>
+    </label>
+    <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0}}>
+     <span style={{color:"#987bb5",fontSize:10,fontWeight:800,whiteSpace:"nowrap"}}>소분류</span>
+     <div className="macro-board-switch" style={{width:"auto",flex:1}} ref={boardMenuRef}>
+    <button type="button" className="macro-board-switch-trigger" aria-expanded={boardsOpen} aria-label="소분류 선택 및 관리" onClick={()=>{setBoardsOpen(v=>!v);setBoardEditing(null);setBoardError("")}}>
+     <span>{activeBoard.name}</span><ChevronDown size={18}/>
     </button>
     {boardsOpen&&<div className="macro-board-menu">
-      <div className="macro-board-menu-row">
-       <button type="button" className={boardId==="default"?"current":""} onClick={()=>selectBoard("default")}><span>{baseName}</span>{boardId==="default"&&<Check size={16}/>}</button>
-       <button type="button" aria-label={baseName+" 이름 수정"} title="이름 수정" onClick={()=>{setBoardEditing("default");setBoardDraft(baseName);setBoardError("")}}><Pencil size={15}/></button>
-      </div>
-      {boards.map(b=><div key={b.id} className="macro-board-menu-row">
-        <button type="button" className={boardId===b.id?"current":""} onClick={()=>selectBoard(b.id)}><span>{b.name}</span>{boardId===b.id&&<Check size={16}/>}</button>
+      {visibleBoards.map(b=><div key={b.id} className="macro-board-menu-row">
+        <button type="button" className={boardId===b.id?"current":""} onClick={()=>selectBoard(b.id)}><span>{b.name}{!effectiveGroup(b)?" · 기존":""}</span>{boardId===b.id&&<Check size={16}/>}</button>
         <button type="button" aria-label={b.name+" 이름 수정"} title="이름 수정" onClick={()=>{setBoardEditing(b.id);setBoardDraft(b.name);setBoardError("")}}><Pencil size={15}/></button>
-        <button type="button" aria-label={b.name+" 삭제"} title="삭제" onClick={()=>deleteBoard(b.id)}><Trash2 size={15}/></button>
+        {b.id!=="default"&&!b.virtual&&<button type="button" aria-label={b.name+" 삭제"} title="삭제" onClick={()=>deleteBoard(b.id)}><Trash2 size={15}/></button>}
       </div>)}
       {boardEditing!==null?<form className="macro-board-menu-form" onSubmit={saveBoard}>
        <input autoFocus maxLength={28} aria-label="계획 이름 수정" value={boardDraft} onChange={e=>{setBoardDraft(e.target.value);setBoardError("")}}/>
        <button type="submit" aria-label="저장"><Check size={17}/></button>
        <button type="button" aria-label="취소" onClick={()=>setBoardEditing(null)}><X size={17}/></button>
-      </form>:<button type="button" className="macro-board-menu-add" onClick={()=>{setBoardEditing("");setBoardDraft("");setBoardError("")}}><Plus size={17}/> 추가</button>}
+      </form>:<button type="button" className="macro-board-menu-add" onClick={()=>{setBoardEditing("");setBoardDraft("");setBoardError("")}}><Plus size={17}/> 소분류 추가</button>}
       {boardError&&<p className="macro-board-menu-error">{boardError}</p>}
      </div>}
+     </div>
+    </div>
    </div>
   </div>
   <div className="macro-board-body">
