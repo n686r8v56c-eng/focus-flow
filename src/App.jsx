@@ -30,7 +30,7 @@ import {
   LogOut,
   CalendarRange,
   House,
-} from "lucide-react";
+ , PawPrint } from "lucide-react";
 import "./style.css";
 import { InboxPanel, copyInboxText } from "./InboxPanel.jsx";
 import { youtubeId } from "./inbox-model.js";
@@ -1887,8 +1887,7 @@ export function App({
         <RouteBackupControls client={bridgeClient} userId={bridgeUserId} visible={genre==="route"}/>
         <div className="header-actions" style={genre!=="focus"?{display:"none"}:undefined}>
           <button type="button" className="api-top-button focus-header-icon-button" title="앱관리" aria-label="앱관리" style={{border:"1px solid #e3d9ee",background:tab === "apps" ? "#eee6f7" : "#fff",color:"#725299",borderRadius:9}} onClick={()=>setTab("apps")} aria-current={tab === "apps" ? "page" : undefined}><Blocks size={20}/></button>
-          <button type="button" className="api-top-button focus-header-icon-button" title="타임라인" aria-label="타임라인" style={{border:"1px solid #e3d9ee",background:tab === "timeline" ? "#eee6f7" : "#fff",color:"#725299",borderRadius:9,fontSize:20,fontWeight:750}} onClick={()=>setTab("timeline")} aria-current={tab === "timeline" ? "page" : undefined}>T</button>
-          <button type="button" className="api-top-button focus-header-icon-button" title="홈" aria-label="홈" style={{border:"1px solid #e3d9ee",background:tab === "familyhome" ? "#eee6f7" : "#fff",color:"#725299",borderRadius:9}} onClick={()=>setTab("familyhome")} aria-current={tab === "familyhome" ? "page" : undefined}><House size={20}/></button>
+          <button type="button" className="api-top-button focus-header-icon-button" title="고미쩌미" aria-label="고미쩌미" style={{border:"1px solid #e3d9ee",background:tab === "familyhome" ? "#eee6f7" : "#fff",color:"#725299",borderRadius:9}} onClick={()=>setTab("familyhome")} aria-current={tab === "familyhome" ? "page" : undefined}><PawPrint size={20}/></button>
           <button type="button" className="api-top-button" style={{border:"1px solid #e3d9ee",background:tab === "api" ? "#eee6f7" : "#fff",color:"#725299",borderRadius:9,padding:"7px 11px",fontSize:14,fontWeight:650,minHeight:36}} onClick={()=>setTab("api")} aria-current={tab === "api" ? "page" : undefined}>API</button>
           <div className="focus-backup-menu">
             <button type="button" className="focus-backup-trigger" onClick={()=>setBackupMenuOpen(v=>!v)} aria-expanded={backupMenuOpen} aria-label="백업 상태와 수동 백업">자동 저장</button>
