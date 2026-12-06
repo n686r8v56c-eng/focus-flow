@@ -252,9 +252,12 @@ export function MacroPlan({data,onDataChange}){
    <div className="macro-group-selectors" style={{display:"grid",gap:6,width:"min(52%,240px)",minWidth:0}}>
     <label style={{display:"flex",alignItems:"center",gap:6,minWidth:0,color:"#987bb5",fontSize:10,fontWeight:800,whiteSpace:"nowrap"}}>
      대분류
-     <select aria-label="대분류" value={groupId} onChange={e=>selectGroup(e.target.value)} style={{width:"100%",minWidth:0,flex:1,border:0,background:"#f5f0f9",borderRadius:10,padding:"8px 7px",color:"#654785",fontSize:14,fontWeight:800}}>
-      {macroGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
-     </select>
+     <div style={{position:"relative",flex:1,minWidth:0}}>
+      <select aria-label="대분류" value={groupId} onChange={e=>selectGroup(e.target.value)} style={{display:"block",width:"100%",height:39,minWidth:0,border:0,background:"#f5f0f9",borderRadius:12,padding:"7px 30px",color:"#654785",fontSize:16,fontWeight:800,textAlign:"center",textAlignLast:"center",appearance:"none",WebkitAppearance:"none"}}>
+       {macroGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+      <ChevronDown size={18} aria-hidden="true" style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",color:"#654785",pointerEvents:"none"}}/>
+     </div>
     </label>
     <div style={{display:"flex",alignItems:"center",gap:6,minWidth:0}}>
      <span style={{color:"#987bb5",fontSize:10,fontWeight:800,whiteSpace:"nowrap"}}>소분류</span>
